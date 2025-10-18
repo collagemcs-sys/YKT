@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>हमारा डमी सोशल पेज - Yatendra</title>
+    
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #auth-container, #post-form-container, .post-card {
+            background-color: #ffffff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+            width: 100%;
+            max-width: 500px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        #auth-container h2 { color: #1877f2; }
+        input, textarea {
+            width: calc(100% - 22px);
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #dddfe2;
+            border-radius: 4px;
+        }
+        button {
+            background-color: #1877f2;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+        button:hover { background-color: #166fe5; }
+        .post-card { text-align: left; }
+        .post-card strong { color: #1877f2; font-size: 15px; }
+        .post-card small { color: #65676b; font-size: 12px; display: block; margin-top: 5px;}
+        #feed-container { width: 100%; max-width: 500px; }
+        #feed-container h2 { color: #65676b; margin-bottom: 15px; text-align: center; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="auth-container">
+        <h2>अपने दोस्तों से जुड़ें</h2>
+        <input type="email" id="email-input" placeholder="ईमेल">
+        <input type="password" id="password-input" placeholder="पासवर्ड">
+        <button id="login-button">लॉगिन</button>
+        <button id="signup-button">साइनअप</button>
+        <p id="auth-status"></p>
+    </div>
+
+    <div id="post-form-container" class="hidden">
+        <p>आप **<span id="user-email-display"></span>** के रूप में लॉग इन हैं।</p>
+        <textarea id="post-input" placeholder="अपने मन की बात लिखें..."></textarea>
+        <button id="post-button">पोस्ट करें</button>
+        <button id="logout-button">लॉगआउट</button>
+    </div>
+
+    <div id="feed-container">
+        <h2>दोस्तों की पोस्ट</h2>
+        </div>
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script> 
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script> <script>
+        // 🚨🚨🚨 अपनी Firebase CONFIGURATION DETAILS यहाँ डालें 🚨🚨🚨
+        const firebaseConfig = {
+            apiKey: "YOUR-FIREBASE-API-KEY-HERE", 
+            authDomain: "YOUR-PROJECT-ID.firebaseapp.com",
+            databaseURL: "https://YOUR-PROJECT-ID-default-rtdb.firebaseio.com",
+            projectId: "YOUR-PROJECT-ID",
+            // बाकी सेटिंग्स
+        };
+
+        const app = firebase.initializeApp(firebaseConfig);
+        const db = firebase.database(); 
+        const auth = firebase.auth(); // Authentication शुरू करें
+
+        // DOM Elements
+        const authContainer = document.getElementById('auth-container');
+        const postFormContainer = document.getElementById('post-form-container');
+        const postInput = document.getElementById('post-input');
+        const feedContainer = document.getElementById('feed-container');
+        const authStatus = document.getElementById('auth-status');
+        const userEmailDisplay = document.getElementById('user-email-display');
+
+        // --- AUTHENTICATION FUNCTIONS ---
+
+        // लॉगिन और साइनअप के हैंडलर
+        document.getElementById('signup-button').addEventListener('click', () => {
+            const email = document.getElementById('email-input').value;
+            const password = document.getElementById('password-input').value;
+            auth.createUserWithEmailAndPassword(email, password)
+                .catch(error => { authStatus.textContent = 'साइनअप त्रुटि: ' + error.message; });
+        });
+
+        document.getElementById('login-button').addEventListener('click', () => {
+            const email = document.getElementById('email-input').value;
+            const password = document.getElementById('password-input').value;
+            auth.signInWithEmailAndPassword(email, password)
+                .catch(error => { authStatus.textContent = 'लॉगिन त्रुटि: ' + error.message; });
+        });
+
+        document.getElementById('logout-button').addEventListener('click', () => {
+            auth.signOut();
+        });
+
+        // लॉगिन स्थिति में बदलाव को ट्रैक करें
+        auth.onAuthStateChanged(user => {
+            if (user) {
+                // लॉग इन है
+                authContainer.classList.add('hidden');
+                postFormContainer.classList.remove('hidden');
+                userEmailDisplay.textContent = user.email;
+                authStatus.textContent = `सफलतापूर्वक लॉग इन!`;
+                loadPosts(); // पोस्ट लोड करना शुरू करें
+            } else {
+                // लॉग आउट है
+                authContainer.classList.remove('hidden');
+                postFormContainer.classList.add('hidden');
+                authStatus.textContent = 'कृपया लॉगिन या साइनअप करें';
+            }
+        });
+
+        // --- POSTING FUNCTIONS ---
+
+        document.getElementById('post-button').addEventListener('click', function() {
+            const postContent = postInput.value.trim();
+            const currentUser = auth.currentUser;
+
+            if (!currentUser) {
+                alert("पोस्ट करने के लिए पहले लॉगिन करें!");
+                return;
+            }
+
+            if (postContent !== "") {
+                const newPost = {
+                    content: postContent,
+                    timestamp: Date.now(),
+                    userName: currentUser.email.split('@')[0], // ईमेल का पहला भाग यूजरनेम
+                    userId: currentUser.uid
+                };
+
+                db.ref('posts').push(newPost)
+                    .then(() => {
+                        postInput.value = '';
+                    })
+                    .catch((error) => {
+                        alert('पोस्ट सेव नहीं हो पाई!');
+                    });
+            } else {
+                alert("कृपया कुछ लिखें!");
+            }
+        });
+
+
+        // --- FEED LOADING FUNCTION ---
+
+        function loadPosts() {
+            feedContainer.innerHTML = '<h2>दोस्तों की पोस्ट</h2>'; // फ़ीड साफ़ करें
+
+            // Firebase से डेटा को सुनें
+            db.ref('posts').on('value', (snapshot) => {
+                feedContainer.innerHTML = '<h2>दोस्तों की पोस्ट</h2>'; 
+                
+                snapshot.forEach((childSnapshot) => {
+                    const post = childSnapshot.val();
+                    
+                    const postElement = document.createElement('div');
+                    postElement.className = 'post-card';
+                    
+                    const time = new Date(post.timestamp).toLocaleString('hi-IN');
+
+                    postElement.innerHTML = `
+                        <p><strong>${post.userName}</strong></p>
+                        <p>${post.content}</p>
+                        <small>पोस्ट किया गया: ${time}</small>
+                    `;
+
+                    feedContainer.prepend(postElement); 
+                });
+            });
+        }
+    </script>
+
+</body>
+</html>
